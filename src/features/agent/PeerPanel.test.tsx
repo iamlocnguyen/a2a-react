@@ -190,4 +190,50 @@ describe('PeerPanel', () => {
     expect(urlInput).toHaveValue('https://internal.example.com');
     expect(tokenInput).toHaveValue('keep-on-error');
   });
+
+  it('allows directly asking a READY peer and renders untrusted output XSS-safely', async () => {
+    const user = userEvent.setup();
+    peersStore = [
+      {
+        id: 'peer-ready-1',
+        version: 1,
+        name: 'Weather Peer',
+        baseUrl: 'https://weather.example.com',
+        rpcUrl: 'https://weather.example.com/a2a',
+        protocolVersion: '1.0',
+        status: 'READY',
+        enabled: true,
+        hasToken: false,
+        lastErrorCode: null,
+        lastSyncAttemptAt: null,
+        lastSyncedAt: null,
+        cardName: 'Weather Agent',
+        cardDescription: 'Forecasts',
+        skills: [{ id: 'forecast', name: 'Forecast', description: 'Weather', tags: ['weather'] }],
+      },
+    ];
+    server.use(
+      http.post('/api/agent/peers/:id/ask', ({ params }) =>
+        HttpResponse.json({
+          peerId: params.id,
+          text: '<img src=x onerror=alert(1)> Da Nang 24C',
+          contextId: 'ctx-1',
+          state: 'completed',
+          protocolVersion: '1.0',
+          truncated: false,
+          untrusted: true,
+        }),
+      ),
+    );
+
+    render(<AgentWorkspace onTasksMutated={() => {}} />);
+    await screen.findByText('Weather Peer');
+
+    await user.click(screen.getByRole('button', { name: 'Ask Peer' }));
+    await user.type(screen.getByLabelText('Ask Weather Peer'), 'Da Nang weather?');
+    await user.click(screen.getByRole('button', { name: 'Send to Peer' }));
+
+    expect(await screen.findByText('Untrusted peer output')).toBeInTheDocument();
+    expect(screen.getByText('<img src=x onerror=alert(1)> Da Nang 24C')).toBeInTheDocument();
+  });
 });

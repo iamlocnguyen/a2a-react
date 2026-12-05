@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
 import {
+  approveTrainingConversation,
+  askPeerDirect,
   createMemory,
   createPeer,
   deleteMemory,
   deletePeer,
+  exportTrainingJsonl,
   fetchAgentCard,
   fetchAgentTools,
   fetchMemories,
   fetchPeers,
+  previewTrainingExport,
   refreshPeer,
   sendAgentChat,
   updatePeer,
@@ -17,7 +21,9 @@ import { AgentCardView } from './AgentCardView';
 import { PeerPanel } from './PeerPanel';
 import type {
   AgentCard,
+  AskPeerResponse,
   CreatePeerPayload,
+  ExportPreview,
   MemoryItem,
   PeerAgent,
   ToolDefinition,
@@ -54,6 +60,11 @@ export function AgentWorkspace({ onTasksMutated }: AgentWorkspaceProps) {
   const [memoryCategory, setMemoryCategory] = useState('preference');
   const [memoryContent, setMemoryContent] = useState('');
   const [isSavingMemory, setIsSavingMemory] = useState(false);
+
+  const [trainingStatus, setTrainingStatus] = useState<string | null>(null);
+  const [trainingPreview, setTrainingPreview] = useState<ExportPreview | null>(null);
+  const [exportedJsonl, setExportedJsonl] = useState<string | null>(null);
+  const [isTrainingBusy, setIsTrainingBusy] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -109,9 +120,7 @@ export function AgentWorkspace({ onTasksMutated }: AgentWorkspaceProps) {
       if (response.traces.some((t) => t.name.startsWith('task_') && t.outcome === 'OK')) {
         onTasksMutated();
       }
-      if (response.traces.some((t) => t.name === 'memory_save' && t.outcome === 'OK')) {
-        fetchMemories().then(setMemories).catch(() => {});
-      }
+      fetchMemories().then(setMemories).catch(() => {});
       if (response.traces.some((t) => t.name === 'a2a_discover_peer' && t.outcome === 'OK')) {
         fetchPeers().then(setPeers).catch(() => {});
       }
@@ -192,6 +201,65 @@ export function AgentWorkspace({ onTasksMutated }: AgentWorkspaceProps) {
       setPeerError(err instanceof ApiError ? err.message : 'Could not delete peer agent.');
     } finally {
       setBusyPeerId(null);
+    }
+  }
+
+  async function handleAskPeer(id: string, message: string): Promise<AskPeerResponse> {
+    setPeerError(null);
+    try {
+      return await askPeerDirect(id, { message });
+    } catch (err) {
+      setPeerError(err instanceof ApiError ? err.message : 'Failed to ask peer agent.');
+      throw err;
+    }
+  }
+
+  async function handleApproveForTraining() {
+    if (!conversationId || isTrainingBusy) {
+      return;
+    }
+    setIsTrainingBusy(true);
+    setTrainingStatus(null);
+    try {
+      const view = await approveTrainingConversation(conversationId);
+      setTrainingStatus(view.eligible ? `Approved session ${view.conversationId}` : 'Session marked ineligible');
+    } catch (err) {
+      setTrainingStatus(err instanceof ApiError ? err.message : 'Could not approve conversation.');
+    } finally {
+      setIsTrainingBusy(false);
+    }
+  }
+
+  async function handlePreviewTraining() {
+    if (isTrainingBusy) {
+      return;
+    }
+    setIsTrainingBusy(true);
+    setTrainingStatus(null);
+    try {
+      const preview = await previewTrainingExport({ limit: 100 });
+      setTrainingPreview(preview);
+    } catch (err) {
+      setTrainingStatus(err instanceof ApiError ? err.message : 'Could not preview training export.');
+    } finally {
+      setIsTrainingBusy(false);
+    }
+  }
+
+  async function handleExportTraining() {
+    if (isTrainingBusy) {
+      return;
+    }
+    setIsTrainingBusy(true);
+    setTrainingStatus(null);
+    try {
+      const result = await exportTrainingJsonl({ limit: 100 });
+      setExportedJsonl(result.jsonl);
+      setTrainingStatus(`Exported ${result.acceptedCount} Vertex SFT example(s).`);
+    } catch (err) {
+      setTrainingStatus(err instanceof ApiError ? err.message : 'Could not export training JSONL.');
+    } finally {
+      setIsTrainingBusy(false);
     }
   }
 
@@ -294,6 +362,7 @@ export function AgentWorkspace({ onTasksMutated }: AgentWorkspaceProps) {
         onUpdatePeer={handleUpdatePeer}
         onRefreshPeer={handleRefreshPeer}
         onDeletePeer={handleDeletePeer}
+        onAskPeer={handleAskPeer}
       />
       </div>
 
@@ -367,6 +436,17 @@ export function AgentWorkspace({ onTasksMutated }: AgentWorkspaceProps) {
                   <span className="mr-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
                     {mem.category}
                   </span>
+                  {mem.source && (
+                    <span
+                      className={`mr-1.5 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                        mem.source === 'AUTO'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {mem.source}
+                    </span>
+                  )}
                   <span className="text-slate-800">{mem.content}</span>
                 </div>
                 <button
@@ -379,6 +459,54 @@ export function AgentWorkspace({ onTasksMutated }: AgentWorkspaceProps) {
               </li>
             ))}
           </ul>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="mb-1 text-base font-semibold text-slate-900">
+            Vertex AI SFT Dataset
+          </h2>
+          <p className="mb-3 text-xs text-slate-500">
+            Curate untainted local sessions and export strict JSONL for Vertex AI Supervised Fine-Tuning.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={!conversationId || isTrainingBusy}
+              onClick={handleApproveForTraining}
+              className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Approve Session
+            </button>
+            <button
+              type="button"
+              disabled={isTrainingBusy}
+              onClick={handlePreviewTraining}
+              className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Preview Export
+            </button>
+            <button
+              type="button"
+              disabled={isTrainingBusy}
+              onClick={handleExportTraining}
+              className="rounded bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              Export JSONL
+            </button>
+          </div>
+          {trainingStatus && (
+            <p className="mt-2 text-xs text-slate-700">{trainingStatus}</p>
+          )}
+          {trainingPreview && (
+            <div className="mt-2 rounded border border-slate-200 bg-slate-50 p-2 text-xs text-slate-700">
+              Accepted: {trainingPreview.acceptedCount} · Rejected: {trainingPreview.rejectedCount} · Bytes: {trainingPreview.estimatedBytes}
+            </div>
+          )}
+          {exportedJsonl !== null && (
+            <pre className="mt-2 max-h-40 overflow-auto rounded bg-slate-900 p-2 text-[11px] text-slate-100">
+              {exportedJsonl || '(empty dataset)'}
+            </pre>
+          )}
         </section>
       </aside>
     </div>

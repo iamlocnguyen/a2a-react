@@ -30,6 +30,12 @@ export interface AgentCardSkill {
   tags: string[];
 }
 
+export interface AgentInterface {
+  url: string;
+  protocolBinding: string;
+  protocolVersion: string;
+}
+
 export interface AgentCard {
   name: string;
   description: string;
@@ -43,14 +49,31 @@ export interface AgentCard {
   defaultInputModes: string[];
   defaultOutputModes: string[];
   skills: AgentCardSkill[];
+  supportedInterfaces?: AgentInterface[];
 }
 
 export interface MemoryItem {
   id: string;
   category: string;
   content: string;
+  source?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CurationView {
+  conversationId: string;
+  contentHash: string;
+  approvedAt: string;
+  eligible: boolean;
+}
+
+export interface ExportPreview {
+  acceptedCount: number;
+  rejectedCount: number;
+  rejectionReasons: Record<string, number>;
+  estimatedBytes: number;
+  truncatedByLimit: boolean;
 }
 
 export type PeerStatus = 'NEVER_SYNCED' | 'READY' | 'ERROR';
@@ -94,4 +117,19 @@ export interface UpdatePeerPayload {
   bearerToken?: string;
   clearToken?: boolean;
   enabled: boolean;
+}
+
+export interface AskPeerPayload {
+  message: string;
+  contextId?: string;
+}
+
+export interface AskPeerResponse {
+  peerId: string;
+  text: string;
+  contextId: string | null;
+  state: string;
+  protocolVersion: string;
+  truncated: boolean;
+  untrusted: boolean;
 }

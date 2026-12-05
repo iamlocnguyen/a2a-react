@@ -56,6 +56,19 @@ export function AgentCardView({ card }: AgentCardViewProps) {
                 <code className="font-mono text-slate-700">{card.url}</code>
               )}
             </div>
+            {card.supportedInterfaces && card.supportedInterfaces.length > 0 && (
+              <div className="mt-1.5 text-[11px] text-slate-500">
+                Interfaces:{' '}
+                {card.supportedInterfaces.map((iface) => (
+                  <code
+                    key={`${iface.protocolBinding}-${iface.protocolVersion}`}
+                    className="mr-1.5 rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] text-slate-700"
+                  >
+                    {iface.protocolBinding} v{iface.protocolVersion} ({iface.url})
+                  </code>
+                ))}
+              </div>
+            )}
           </div>
 
           {card.skills.length > 0 && (

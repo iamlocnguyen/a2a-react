@@ -1,8 +1,12 @@
-import { requestJson } from './client';
+import { ApiError, requestJson } from './client';
 import type {
   AgentCard,
+  AskPeerPayload,
+  AskPeerResponse,
   ChatResponse,
   CreatePeerPayload,
+  CurationView,
+  ExportPreview,
   MemoryItem,
   PeerAgent,
   ToolDefinition,
@@ -77,4 +81,55 @@ export function refreshPeer(id: string): Promise<PeerAgent> {
     method: 'POST',
     body: JSON.stringify({}),
   });
+}
+
+export function askPeerDirect(id: string, payload: AskPeerPayload): Promise<AskPeerResponse> {
+  return requestJson<AskPeerResponse>(`/api/agent/peers/${encodeURIComponent(id)}/ask`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function approveTrainingConversation(conversationId: string): Promise<CurationView> {
+  return requestJson<CurationView>(
+    `/api/agent/training/curations/${encodeURIComponent(conversationId)}`,
+    { method: 'PUT' },
+  );
+}
+
+export function previewTrainingExport(payload: {
+  systemInstruction?: string;
+  limit?: number;
+}): Promise<ExportPreview> {
+  return requestJson<ExportPreview>('/api/agent/training/exports/preview', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function exportTrainingJsonl(payload: {
+  systemInstruction?: string;
+  limit?: number;
+}): Promise<{ jsonl: string; acceptedCount: number }> {
+  const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/api/agent/training/exports`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    let title = 'Export Failed';
+    let message = `Request failed (${response.status}).`;
+    try {
+      const problem = (await response.json()) as { detail?: string; title?: string };
+      title = problem.title || title;
+      message = problem.detail || problem.title || message;
+    } catch {
+      // ignore non-JSON error
+    }
+    throw new ApiError(response.status, title, message);
+  }
+  const jsonl = await response.text();
+  const acceptedCount = Number(response.headers.get('X-Export-Accepted') ?? '0');
+  return { jsonl, acceptedCount };
 }

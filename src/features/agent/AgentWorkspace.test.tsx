@@ -153,4 +153,73 @@ describe('AgentWorkspace', () => {
       expect(screen.queryByText('<script>alert(1)</script>')).not.toBeInTheDocument();
     });
   });
+
+  it('refreshes AUTO memories after chat and runs training curation preview/export', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post('/api/agent/chat', () => {
+        memoriesStore = [
+          {
+            id: 'mem-auto-1',
+            category: 'preference',
+            content: 'Prefers PostgreSQL 19',
+            source: 'AUTO',
+            createdAt: '2026-12-05T00:00:00Z',
+            updatedAt: '2026-12-05T00:00:00Z',
+          },
+          ...memoriesStore,
+        ];
+        return HttpResponse.json({
+          conversationId: 'conv-train-1',
+          status: 'COMPLETED',
+          reply: 'Got it.',
+          traces: [],
+        });
+      }),
+      http.put('/api/agent/training/curations/:id', ({ params }) =>
+        HttpResponse.json({
+          conversationId: params.id,
+          contentHash: 'abc',
+          approvedAt: '2026-12-05T00:00:00Z',
+          eligible: true,
+        }),
+      ),
+      http.post('/api/agent/training/exports/preview', () =>
+        HttpResponse.json({
+          acceptedCount: 1,
+          rejectedCount: 0,
+          rejectionReasons: {},
+          estimatedBytes: 120,
+          truncatedByLimit: false,
+        }),
+      ),
+      http.post('/api/agent/training/exports', () =>
+        new HttpResponse('{"contents":[]}\n', {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/x-ndjson',
+            'X-Export-Accepted': '1',
+          },
+        }),
+      ),
+    );
+
+    render(<AgentWorkspace onTasksMutated={vi.fn()} />);
+    await screen.findByText('Prefers concise answers');
+
+    await user.type(screen.getByLabelText('Agent message'), 'I prefer PostgreSQL 19');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText('Prefers PostgreSQL 19')).toBeInTheDocument();
+    expect(screen.getByText('AUTO')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Approve Session' }));
+    expect(await screen.findByText('Approved session conv-train-1')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Preview Export' }));
+    expect(await screen.findByText(/Accepted: 1/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Export JSONL' }));
+    expect(await screen.findByText('Exported 1 Vertex SFT example(s).')).toBeInTheDocument();
+  });
 });

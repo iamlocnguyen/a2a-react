@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { PeerForm } from './PeerForm';
-import type { CreatePeerPayload, PeerAgent, UpdatePeerPayload } from '../../types/agent';
+import type {
+  AskPeerResponse,
+  CreatePeerPayload,
+  PeerAgent,
+  UpdatePeerPayload,
+} from '../../types/agent';
 
 interface PeerPanelProps {
   peers: PeerAgent[];
@@ -10,6 +15,7 @@ interface PeerPanelProps {
   onUpdatePeer: (id: string, payload: UpdatePeerPayload) => Promise<void>;
   onRefreshPeer: (id: string) => Promise<void>;
   onDeletePeer: (peer: PeerAgent) => Promise<void>;
+  onAskPeer?: (id: string, message: string) => Promise<AskPeerResponse>;
 }
 
 const STATUS_STYLES: Record<PeerAgent['status'], string> = {
@@ -34,13 +40,37 @@ export function PeerPanel({
   onUpdatePeer,
   onRefreshPeer,
   onDeletePeer,
+  onAskPeer,
 }: PeerPanelProps) {
   const [editingPeer, setEditingPeer] = useState<PeerAgent | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [askingPeerId, setAskingPeerId] = useState<string | null>(null);
+  const [askMessage, setAskMessage] = useState('');
+  const [isAsking, setIsAsking] = useState(false);
+  const [askReplyByPeer, setAskReplyByPeer] = useState<Record<string, AskPeerResponse>>({});
 
   async function handleUpdate(id: string, payload: UpdatePeerPayload) {
     await onUpdatePeer(id, payload);
     setEditingPeer(null);
+  }
+
+  async function handleDirectAskSubmit(e: React.FormEvent, peerId: string) {
+    e.preventDefault();
+    if (!onAskPeer || isAsking) {
+      return;
+    }
+    const trimmed = askMessage.trim();
+    if (!trimmed) {
+      return;
+    }
+    setIsAsking(true);
+    try {
+      const reply = await onAskPeer(peerId, trimmed);
+      setAskReplyByPeer((prev) => ({ ...prev, [peerId]: reply }));
+      setAskMessage('');
+    } finally {
+      setIsAsking(false);
+    }
   }
 
   return (
@@ -82,6 +112,8 @@ export function PeerPanel({
           {peers.map((peer) => {
             const isBusy = busyPeerId === peer.id;
             const isConfirmingDelete = confirmDeleteId === peer.id;
+            const isAskingThis = askingPeerId === peer.id;
+            const directReply = askReplyByPeer[peer.id];
             return (
               <li key={peer.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -132,6 +164,19 @@ export function PeerPanel({
                     >
                       {isBusy ? 'Working...' : 'Discover Card'}
                     </button>
+                    {onAskPeer && peer.status === 'READY' && peer.enabled && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setAskingPeerId(isAskingThis ? null : peer.id);
+                          setAskMessage('');
+                        }}
+                        className="rounded border border-indigo-300 bg-white px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+                      >
+                        {isAskingThis ? 'Close Ask' : 'Ask Peer'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={isBusy}
@@ -191,6 +236,43 @@ export function PeerPanel({
                   <p className="mt-1.5 text-[11px] text-slate-600">{peer.cardDescription}</p>
                 )}
 
+                {isAskingThis && onAskPeer && (
+                  <form
+                    onSubmit={(e) => handleDirectAskSubmit(e, peer.id)}
+                    className="mt-2.5 flex gap-2 border-t border-slate-200 pt-2.5"
+                  >
+                    <input
+                      type="text"
+                      value={askMessage}
+                      onChange={(e) => setAskMessage(e.target.value)}
+                      placeholder={`Ask ${peer.name} directly...`}
+                      aria-label={`Ask ${peer.name}`}
+                      className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isAsking}
+                      className="rounded bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+                    >
+                      {isAsking ? 'Sending...' : 'Send to Peer'}
+                    </button>
+                  </form>
+                )}
+
+                {directReply && (
+                  <div className="mt-2 rounded border border-amber-200 bg-amber-50 p-2 text-[11px]">
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <span className="font-semibold text-amber-900">Untrusted peer output</span>
+                      <span className="font-mono text-[10px] text-amber-800">
+                        A2A {directReply.protocolVersion} · {directReply.state}
+                      </span>
+                    </div>
+                    <pre className="whitespace-pre-wrap break-words font-sans text-slate-800">
+                      {directReply.text}
+                    </pre>
+                  </div>
+                )}
+
                 {peer.skills.length > 0 && (
                   <div className="mt-2 space-y-1 border-t border-slate-200 pt-2">
                     <p className="text-[11px] font-medium text-slate-700">
@@ -198,7 +280,7 @@ export function PeerPanel({
                     </p>
                     <ul className="space-y-1">
                       {peer.skills.map((skill) => (
-                        <li key={skill.id} className="rounded bg-white px-2 py-1.5 border border-slate-100">
+                        <li key={skill.id} className="rounded border border-slate-100 bg-white px-2 py-1.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-medium text-slate-800">{skill.name}</span>
                             <span className="font-mono text-[10px] text-slate-500">{skill.id}</span>
