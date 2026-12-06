@@ -1,6 +1,18 @@
 import { useState } from 'react';
 import { ApiError } from '../../api/client';
-import type { CreatePeerPayload, PeerAgent, UpdatePeerPayload } from '../../types/agent';
+import type { CreatePeerPayload, PeerAgent, PeerCategory, UpdatePeerPayload } from '../../types/agent';
+
+const PEER_CATEGORIES: { value: PeerCategory; label: string }[] = [
+  { value: 'general', label: 'General' },
+  { value: 'learning', label: 'Learning' },
+  { value: 'developer-tools', label: 'Developer Tools' },
+  { value: 'research', label: 'Research' },
+  { value: 'productivity', label: 'Productivity' },
+  { value: 'directory', label: 'Directory' },
+  { value: 'other', label: 'Other' },
+];
+
+const TAG_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 interface PeerFormProps {
   editingPeer: PeerAgent | null;
@@ -20,6 +32,8 @@ export function PeerForm({
   const [bearerToken, setBearerToken] = useState('');
   const [clearToken, setClearToken] = useState(false);
   const [enabled, setEnabled] = useState(editingPeer?.enabled ?? true);
+  const [category, setCategory] = useState<string>(editingPeer?.category ?? 'general');
+  const [tagsText, setTagsText] = useState((editingPeer?.tags ?? []).join(', '));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -46,6 +60,16 @@ export function PeerForm({
       clientErrors.baseUrl = 'Base URL must start with http:// or https:// without spaces.';
     }
 
+    const parsedTags = tagsText
+      .split(',')
+      .map((t) => t.trim().toLowerCase())
+      .filter((t) => t.length > 0);
+    if (parsedTags.length > 10) {
+      clientErrors.tags = 'At most 10 tags are allowed.';
+    } else if (parsedTags.some((t) => !TAG_SLUG_RE.test(t))) {
+      clientErrors.tags = 'Tags must be 1-32 lowercase letters, digits, or hyphens.';
+    }
+
     if (Object.keys(clientErrors).length > 0) {
       setFieldErrors(clientErrors);
       setFormError('Please fix the highlighted fields.');
@@ -58,6 +82,7 @@ export function PeerForm({
 
     try {
       const tokenValue = bearerToken.trim();
+      const uniqueTags = Array.from(new Set(parsedTags));
       if (editingPeer) {
         await onUpdate(editingPeer.id, {
           version: editingPeer.version,
@@ -66,6 +91,8 @@ export function PeerForm({
           bearerToken: tokenValue && !clearToken ? tokenValue : undefined,
           clearToken,
           enabled,
+          category,
+          tags: uniqueTags,
         });
       } else {
         await onCreate({
@@ -73,10 +100,14 @@ export function PeerForm({
           baseUrl: trimmedUrl,
           bearerToken: tokenValue || undefined,
           enabled,
+          category,
+          tags: uniqueTags,
         });
         setName('');
         setBaseUrl('');
         setEnabled(true);
+        setCategory('general');
+        setTagsText('');
       }
       setBearerToken('');
       setClearToken(false);
@@ -151,6 +182,43 @@ export function PeerForm({
           />
           {fieldErrors.baseUrl && (
             <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.baseUrl}</p>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div>
+          <label htmlFor="peer-category" className="mb-1 block text-[11px] font-medium text-slate-700">
+            Domain Category
+          </label>
+          <select
+            id="peer-category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-slate-500 focus:outline-none"
+          >
+            {PEER_CATEGORIES.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor="peer-tags" className="mb-1 block text-[11px] font-medium text-slate-700">
+            Tags (comma-separated slugs)
+          </label>
+          <input
+            id="peer-tags"
+            type="text"
+            value={tagsText}
+            onChange={(e) => setTagsText(e.target.value)}
+            placeholder="english, speaking, study"
+            className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-slate-500 focus:outline-none"
+          />
+          {fieldErrors.tags && (
+            <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.tags}</p>
           )}
         </div>
       </div>

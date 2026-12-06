@@ -31,7 +31,11 @@ const EMPTY_PAGE: PageResponse<TaskItem> = {
   last: true,
 };
 
-export function App() {
+export interface AppProps {
+  initialTab?: 'tasks' | 'agent';
+}
+
+export function App({ initialTab = 'agent' }: AppProps = {}) {
   const [pageData, setPageData] = useState<PageResponse<TaskItem>>(EMPTY_PAGE);
   const [statusFilter, setStatusFilter] = useState<TaskStatus | ''>('');
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | ''>('');
@@ -43,7 +47,7 @@ export function App() {
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
-  const [activeTab, setActiveTab] = useState<'tasks' | 'agent'>('tasks');
+  const [activeTab, setActiveTab] = useState<'tasks' | 'agent'>(initialTab);
 
   const requestKey = `${statusFilter}|${priorityFilter}|${searchQuery}|${page}|${reloadTick}`;
   const isLoading = resolvedKey !== requestKey;
@@ -140,21 +144,21 @@ export function App() {
             <nav aria-label="Workspace mode" className="flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium">
               <button
                 type="button"
-                onClick={() => setActiveTab('tasks')}
-                className={`rounded-md px-3 py-1 transition ${
-                  activeTab === 'tasks' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Task Manager
-              </button>
-              <button
-                type="button"
                 onClick={() => setActiveTab('agent')}
                 className={`rounded-md px-3 py-1 transition ${
                   activeTab === 'agent' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Personal Agent
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('tasks')}
+                className={`rounded-md px-3 py-1 transition ${
+                  activeTab === 'tasks' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Task Manager
               </button>
             </nav>
           </div>

@@ -83,7 +83,7 @@ afterAll(() => server.close());
 describe('App Task Manager', () => {
   it('loads task list, then creates and deletes a task', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    render(<App initialTab="tasks" />);
 
     expect(await screen.findByText('Set up PostgreSQL schema')).toBeInTheDocument();
 
@@ -110,7 +110,7 @@ describe('App Task Manager', () => {
       }),
     );
 
-    render(<App />);
+    render(<App initialTab="tasks" />);
     await screen.findByText('Set up PostgreSQL schema');
 
     await user.type(screen.getByLabelText(/Title/i), '   ');
@@ -134,7 +134,7 @@ describe('App Task Manager', () => {
       },
     ];
 
-    const { container } = render(<App />);
+    const { container } = render(<App initialTab="tasks" />);
 
     expect(await screen.findByText('<script>window.__xss=true</script>')).toBeInTheDocument();
     expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument();
@@ -152,7 +152,7 @@ describe('App Task Manager', () => {
       }),
     );
 
-    render(<App />);
+    render(<App initialTab="tasks" />);
     await screen.findByText('Set up PostgreSQL schema');
 
     await user.type(screen.getByLabelText(/Title/i), 'Single submit only');
@@ -176,7 +176,7 @@ describe('App Task Manager', () => {
       ),
     );
 
-    render(<App />);
+    render(<App initialTab="tasks" />);
     await screen.findByText('Set up PostgreSQL schema');
 
     const titleInput = screen.getByLabelText(/Title/i);
@@ -191,7 +191,7 @@ describe('App Task Manager', () => {
 
   it('renders empty state when Spring Boot API returns 0 tasks (S9)', async () => {
     tasksStore = [];
-    render(<App />);
+    render(<App initialTab="tasks" />);
 
     expect(await screen.findByText('No tasks found')).toBeInTheDocument();
   });

@@ -236,4 +236,62 @@ describe('PeerPanel', () => {
     expect(await screen.findByText('Untrusted peer output')).toBeInTheDocument();
     expect(screen.getByText('<img src=x onerror=alert(1)> Da Nang 24C')).toBeInTheDocument();
   });
+
+  it('validates tag slugs client-side and renders category/tag badges on created peers', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post('/api/agent/peers', async ({ request }) => {
+        const body = (await request.json()) as {
+          name: string;
+          baseUrl: string;
+          enabled: boolean;
+          category?: string;
+          tags?: string[];
+        };
+        const created: PeerAgent = {
+          id: 'peer-study-1',
+          version: 0,
+          name: body.name,
+          baseUrl: body.baseUrl,
+          rpcUrl: null,
+          protocolVersion: null,
+          status: 'NEVER_SYNCED',
+          enabled: body.enabled,
+          hasToken: false,
+          lastErrorCode: null,
+          lastSyncAttemptAt: null,
+          lastSyncedAt: null,
+          cardName: null,
+          cardDescription: null,
+          skills: [],
+          category: body.category ?? 'general',
+          tags: body.tags ?? [],
+        };
+        peersStore = [...peersStore, created];
+        return HttpResponse.json(created, { status: 201 });
+      }),
+    );
+
+    render(<AgentWorkspace onTasksMutated={() => {}} />);
+    await screen.findByText('Peer A2A Agents (0)');
+
+    await user.type(screen.getByLabelText('Peer Name'), 'Lin Says');
+    await user.type(screen.getByLabelText('Base URL'), 'https://linsays.com');
+    await user.selectOptions(screen.getByLabelText('Domain Category'), 'learning');
+    await user.type(screen.getByLabelText('Tags (comma-separated slugs)'), 'bad tag!');
+    await user.click(screen.getByRole('button', { name: 'Add Peer' }));
+
+    expect(screen.getByText('Tags must be 1-32 lowercase letters, digits, or hyphens.')).toBeInTheDocument();
+    expect(peersStore).toHaveLength(0);
+
+    const tagsInput = screen.getByLabelText('Tags (comma-separated slugs)');
+    await user.clear(tagsInput);
+    await user.type(tagsInput, 'english, luyen-noi');
+    await user.click(screen.getByRole('button', { name: 'Add Peer' }));
+
+    expect(await screen.findByText('Lin Says')).toBeInTheDocument();
+    expect(screen.getByText('learning')).toBeInTheDocument();
+    expect(screen.getByText('#english')).toBeInTheDocument();
+    expect(screen.getByText('#luyen-noi')).toBeInTheDocument();
+  });
 });

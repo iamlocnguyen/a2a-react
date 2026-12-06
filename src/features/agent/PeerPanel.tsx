@@ -138,7 +138,24 @@ export function PeerPanel({
                           A2A {peer.protocolVersion}
                         </span>
                       )}
+                      {peer.category && (
+                        <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">
+                          {peer.category}
+                        </span>
+                      )}
                     </div>
+                    {peer.tags && peer.tags.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {peer.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] text-slate-700"
+                          >
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     <div className="mt-1 text-[11px] text-slate-600">
                       {isSafeHttpsUrl(peer.baseUrl) ? (
                         <a

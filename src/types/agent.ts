@@ -116,6 +116,15 @@ export interface ExportPreview {
 
 export type PeerStatus = 'NEVER_SYNCED' | 'READY' | 'ERROR';
 
+export type PeerCategory =
+  | 'general'
+  | 'learning'
+  | 'developer-tools'
+  | 'research'
+  | 'productivity'
+  | 'directory'
+  | 'other';
+
 export interface PeerSkill {
   id: string;
   name: string;
@@ -139,6 +148,8 @@ export interface PeerAgent {
   cardName: string | null;
   cardDescription: string | null;
   skills: PeerSkill[];
+  category?: PeerCategory | string;
+  tags?: string[];
 }
 
 export interface CreatePeerPayload {
@@ -146,6 +157,8 @@ export interface CreatePeerPayload {
   baseUrl: string;
   bearerToken?: string;
   enabled: boolean;
+  category?: PeerCategory | string;
+  tags?: string[];
 }
 
 export interface UpdatePeerPayload {
@@ -155,6 +168,8 @@ export interface UpdatePeerPayload {
   bearerToken?: string;
   clearToken?: boolean;
   enabled: boolean;
+  category?: PeerCategory | string;
+  tags?: string[];
 }
 
 export interface AskPeerPayload {
