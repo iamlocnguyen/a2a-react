@@ -4,6 +4,8 @@ import type {
   AskPeerPayload,
   AskPeerResponse,
   ChatResponse,
+  ConversationSummary,
+  ConversationView,
   CreatePeerPayload,
   CurationView,
   ExportPreview,
@@ -16,10 +18,21 @@ import type {
 export function sendAgentChat(payload: {
   conversationId?: string | null;
   message: string;
+  allowedPeerIds?: string[];
 }): Promise<ChatResponse> {
   return requestJson<ChatResponse>('/api/agent/chat', {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+export function fetchConversations(signal?: AbortSignal): Promise<ConversationSummary[]> {
+  return requestJson<ConversationSummary[]>('/api/agent/conversations', { signal });
+}
+
+export function fetchConversation(id: string, signal?: AbortSignal): Promise<ConversationView> {
+  return requestJson<ConversationView>(`/api/agent/conversations/${encodeURIComponent(id)}`, {
+    signal,
   });
 }
 

@@ -6,11 +6,49 @@ export interface ToolTrace {
   outcome: string;
 }
 
+export interface PeerInteraction {
+  peerId: string;
+  peerName: string;
+  requestSummary: string;
+  replyText: string;
+  state: string;
+  errorCode: string | null;
+  untrusted: boolean;
+  truncated: boolean;
+}
+
 export interface ChatResponse {
   conversationId: string;
   status: string;
   reply: string;
   traces: ToolTrace[];
+  tainted?: boolean;
+  peerInteractions?: PeerInteraction[];
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  channel: 'LOCAL_UI' | 'A2A';
+  tainted: boolean;
+  updatedAt: string;
+}
+
+export interface ConversationMessageView {
+  id: string;
+  role: 'USER' | 'ASSISTANT';
+  content: string;
+  traces: ToolTrace[];
+  createdAt: string;
+}
+
+export interface ConversationView {
+  id: string;
+  title: string;
+  channel: 'LOCAL_UI' | 'A2A';
+  tainted: boolean;
+  updatedAt: string;
+  messages: ConversationMessageView[];
 }
 
 export interface ToolDefinition {

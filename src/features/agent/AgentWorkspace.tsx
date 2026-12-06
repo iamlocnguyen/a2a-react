@@ -9,6 +9,8 @@ import {
   exportTrainingJsonl,
   fetchAgentCard,
   fetchAgentTools,
+  fetchConversation,
+  fetchConversations,
   fetchMemories,
   fetchPeers,
   previewTrainingExport,
@@ -18,14 +20,17 @@ import {
 } from '../../api/agent';
 import { ApiError } from '../../api/client';
 import { AgentCardView } from './AgentCardView';
+import { CollaborationTimeline } from './CollaborationTimeline';
 import { PeerPanel } from './PeerPanel';
 import type {
   AgentCard,
   AskPeerResponse,
+  ConversationSummary,
   CreatePeerPayload,
   ExportPreview,
   MemoryItem,
   PeerAgent,
+  PeerInteraction,
   ToolDefinition,
   ToolTrace,
   UpdatePeerPayload,
@@ -36,6 +41,7 @@ interface ChatTurn {
   role: 'USER' | 'ASSISTANT';
   text: string;
   traces?: ToolTrace[];
+  peerInteractions?: PeerInteraction[];
 }
 
 interface AgentWorkspaceProps {
@@ -44,10 +50,13 @@ interface AgentWorkspaceProps {
 
 export function AgentWorkspace({ onTasksMutated }: AgentWorkspaceProps) {
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [isTainted, setIsTainted] = useState(false);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [allowedPeerIds, setAllowedPeerIds] = useState<string[] | null>(null);
 
   const [tools, setTools] = useState<ToolDefinition[]>([]);
   const [card, setCard] = useState<AgentCard | null>(null);
@@ -87,8 +96,47 @@ export function AgentWorkspace({ onTasksMutated }: AgentWorkspaceProps) {
         }
         setMetaError(err instanceof ApiError ? err.message : 'Could not load agent metadata.');
       });
+    fetchConversations(controller.signal)
+      .then((list) => setConversations(list.filter((c) => c.channel === 'LOCAL_UI')))
+      .catch(() => {});
     return () => controller.abort();
   }, []);
+
+  async function handleSelectConversation(id: string) {
+    if (!id) {
+      setConversationId(null);
+      setIsTainted(false);
+      setTurns([]);
+      setChatError(null);
+      return;
+    }
+    setChatError(null);
+    try {
+      const view = await fetchConversation(id);
+      setConversationId(view.id);
+      setIsTainted(Boolean(view.tainted));
+      setTurns(
+        view.messages.map((m) => ({
+          id: m.id,
+          role: m.role,
+          text: m.content,
+          traces: m.traces,
+        })),
+      );
+    } catch (err) {
+      setChatError(err instanceof ApiError ? err.message : 'Could not load conversation.');
+    }
+  }
+
+  function toggleAllowedPeer(peerId: string, readyPeers: PeerAgent[]) {
+    setAllowedPeerIds((prev) => {
+      const current = prev ?? readyPeers.map((p) => p.id);
+      const next = current.includes(peerId)
+        ? current.filter((id) => id !== peerId)
+        : [...current, peerId];
+      return next.length === readyPeers.length ? null : next;
+    });
+  }
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
@@ -103,8 +151,15 @@ export function AgentWorkspace({ onTasksMutated }: AgentWorkspaceProps) {
     setIsSending(true);
     setChatError(null);
     try {
-      const response = await sendAgentChat({ conversationId, message: trimmed });
+      const response = await sendAgentChat({
+        conversationId,
+        message: trimmed,
+        ...(allowedPeerIds !== null ? { allowedPeerIds } : {}),
+      });
       setConversationId(response.conversationId);
+      if (response.tainted) {
+        setIsTainted(true);
+      }
       setTurns((prev) => [
         ...prev,
         { id: `u-${Date.now()}`, role: 'USER', text: trimmed },
@@ -113,6 +168,7 @@ export function AgentWorkspace({ onTasksMutated }: AgentWorkspaceProps) {
           role: 'ASSISTANT',
           text: response.reply,
           traces: response.traces,
+          peerInteractions: response.peerInteractions,
         },
       ]);
       setInput('');
@@ -121,6 +177,9 @@ export function AgentWorkspace({ onTasksMutated }: AgentWorkspaceProps) {
         onTasksMutated();
       }
       fetchMemories().then(setMemories).catch(() => {});
+      fetchConversations()
+        .then((list) => setConversations(list.filter((c) => c.channel === 'LOCAL_UI')))
+        .catch(() => {});
       if (response.traces.some((t) => t.name === 'a2a_discover_peer' && t.outcome === 'OK')) {
         fetchPeers().then(setPeers).catch(() => {});
       }
@@ -267,27 +326,77 @@ export function AgentWorkspace({ onTasksMutated }: AgentWorkspaceProps) {
     <div className="grid gap-6 lg:grid-cols-12">
       <div className="space-y-6 lg:col-span-7">
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Personal Agent Chat</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold text-slate-900">Personal Agent Chat</h2>
+              {isTainted && (
+                <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                  Tainted (peer data in session)
+                </span>
+              )}
+            </div>
             <p className="text-xs text-slate-500">
               {conversationId ? `Session: ${conversationId}` : 'New conversation'}
             </p>
           </div>
-          {turns.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setConversationId(null);
-                setTurns([]);
-                setChatError(null);
-              }}
-              className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
-            >
-              New Chat
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {conversations.length > 0 && (
+              <select
+                aria-label="Recent conversations"
+                value={conversationId ?? ''}
+                onChange={(e) => void handleSelectConversation(e.target.value)}
+                className="max-w-48 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700"
+              >
+                <option value="">New conversation</option>
+                {conversations.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            )}
+            {turns.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setConversationId(null);
+                  setIsTainted(false);
+                  setTurns([]);
+                  setChatError(null);
+                }}
+                className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              >
+                New Chat
+              </button>
+            )}
+          </div>
         </div>
+
+        {peers.some((p) => p.enabled && p.status === 'READY') && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs">
+            <span className="font-medium text-slate-600">Connected peers for this chat:</span>
+            {peers
+              .filter((p) => p.enabled && p.status === 'READY')
+              .map((peer, _, readyPeers) => {
+                const checked = allowedPeerIds === null || allowedPeerIds.includes(peer.id);
+                return (
+                  <label
+                    key={peer.id}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-slate-700"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleAllowedPeer(peer.id, readyPeers)}
+                      className="rounded border-slate-300"
+                    />
+                    <span>Allow {peer.name}</span>
+                  </label>
+                );
+              })}
+          </div>
+        )}
 
         <div className="mb-4 max-h-96 space-y-3 overflow-y-auto rounded-lg border border-slate-100 bg-slate-50 p-3">
           {turns.length === 0 ? (
@@ -308,6 +417,9 @@ export function AgentWorkspace({ onTasksMutated }: AgentWorkspaceProps) {
                   {turn.role === 'USER' ? 'You' : 'Personal Agent'}
                 </div>
                 <p className="whitespace-pre-wrap">{turn.text}</p>
+                {turn.peerInteractions && turn.peerInteractions.length > 0 && (
+                  <CollaborationTimeline interactions={turn.peerInteractions} />
+                )}
                 {turn.traces && turn.traces.length > 0 && (
                   <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">
                     <p className="text-[11px] font-medium text-slate-500">Tools executed:</p>
