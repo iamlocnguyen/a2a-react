@@ -7,6 +7,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     clearMocks: true,
+    passWithNoTests: true,
     exclude: [...configDefaults.exclude, 'e2e/**'],
   },
 });

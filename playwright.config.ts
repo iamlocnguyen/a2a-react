@@ -10,7 +10,6 @@ export default defineConfig({
   expect: {
     timeout: 10_000,
   },
-  globalSetup: './e2e/global-setup.ts',
   grepInvert: process.env.E2E_LIVE === '1' ? undefined : /@live/,
   reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
   use: {
